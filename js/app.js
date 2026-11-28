@@ -1,0 +1,443 @@
+// Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx0ni686';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx0ni686';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx0ni686';
+import { STEPS } from './steps/index.js?v=mx0ni686';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx0ni686';
+
+// ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const params = new URLSearchParams(location.search);
+const offset = LOCAL && params.get('now') ? Date.parse(params.get('now')) - Date.now() : 0;
+const now = () => Date.now() + offset;
+
+// ---------- Speicher ----------
+const STORE = 'advent26';
+if (LOCAL && params.has('reset')) { try { localStorage.removeItem(STORE); } catch { /* egal */ } }
+function load() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
+const S = Object.assign({ tokens: {}, keys: {}, solved: {}, prog: {}, sound: true, intro: false }, load());
+const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { /* privater Modus */ } };
+sound.on = S.sound !== false;
+
+// ---------- Daten ----------
+let DATA = null;
+async function data() {
+  if (DATA) return DATA;
+  const r = await fetch('data/doors.json?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('Daten nicht ladbar');
+  DATA = await r.json();
+  return DATA;
+}
+const payloads = {};
+
+const app = document.getElementById('app');
+const pad = (n) => String(n).padStart(2, '0');
+const cd = (p) => (p.d ? `${p.d} ${p.d === 1 ? 'Tag' : 'Tage'} ${pad(p.h)}:${pad(p.m)}:${pad(p.s)}` : `${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`);
+
+// ---------- Startseite ----------
+const SAG = (x) => 4 + 88 * x * (1 - x); // Durchhang der Girlande (Bézier M0 4 Q50 48 100 4; y in px bei x in 0..1)
+let statusEl = null;
+let homeDay = -1;
+let lastBagRect = null;
+
+function garland() {
+  const g = h('div', { class: 'garland', 'aria-hidden': 'true' });
+  g.append(Object.assign(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), {}));
+  const s = g.firstChild;
+  s.setAttribute('viewBox', '0 0 100 30');
+  s.setAttribute('preserveAspectRatio', 'none');
+  s.innerHTML = '<path d="M0 4 Q50 48 100 4" />';
+  const colors = ['gold', 'red', 'green', 'blue', 'gold', 'red', 'green', 'gold', 'blue'];
+  colors.forEach((c, i) => {
+    const x = 0.06 + (i * 0.88) / (colors.length - 1);
+    g.append(h('span', { class: `light ${c}`, style: { left: x * 100 + '%', top: SAG(x) + 'px', animationDelay: `${-(i * 0.73) % 3}s` } }));
+  });
+  return g;
+}
+
+function bag(d, t, today, col) {
+  const open = isOpen(d, t);
+  const solved = !!S.solved[d];
+  const isToday = d === today && !solved;
+  const x = (col + 0.5) / 4;
+  const cls = ['bag', open ? 'open' : 'locked', solved ? 'solved' : '', isToday ? 'today' : ''].join(' ').trim();
+  const b = h('button', {
+    class: cls, type: 'button',
+    'aria-label': `Türchen ${d}${solved ? ', gelöst' : open ? ', offen' : ', noch geschlossen'}`,
+    style: { '--sl': `${34 - SAG(x)}px`, '--delay': `${-((d * 0.77) % 6)}s` },
+  },
+  h('span', { class: 'string' }),
+  h('span', { class: 'body' },
+    h('span', { class: 'fold' }),
+    h('span', { class: 'label' }, String(d)),
+    solved ? h('span', { class: 'seal' }, '✓') : null,
+    !open ? h('span', { class: 'lock' }, '🔒') : null),
+  isToday ? h('span', { class: 'today-tag' }, 'Heute') : null);
+  b.addEventListener('animationend', (e) => { if (e.animationName === 'wobble') b.classList.remove('wobble'); });
+  b.addEventListener('click', () => {
+    sfx.tap();
+    if (!isOpen(d, now())) {
+      b.classList.remove('wobble'); void b.offsetWidth; b.classList.add('wobble');
+      const p = split(unlockAt(d) - now());
+      toast(`🔒 Türchen ${d} öffnet sich ${p.d ? `in ${p.d} ${p.d === 1 ? 'Tag' : 'Tagen'}` : `in ${cd(p)}`}`);
+      return;
+    }
+    lastBagRect = b.getBoundingClientRect();
+    location.hash = '#/t/' + d;
+  });
+  return b;
+}
+
+function statusText() {
+  const t = now();
+  const today = currentDay(t);
+  const nx = nextUnlock(t);
+  if (!today) return [`🎄 Türchen 1 öffnet sich in`, cd(split(nx.at - t))];
+  if (!S.solved[today]) return [`✨ Türchen ${today} wartet auf dich`, nx ? `Nächstes in ${cd(split(nx.at - t))}` : 'Das letzte Türchen 🎄'];
+  if (nx) return ['✅ Heute geschafft', `Türchen ${nx.door} in ${cd(split(nx.at - t))}`];
+  return ['🎄 Frohe Weihnachten', 'Alle 24 Türchen sind offen'];
+}
+function paintStatus() {
+  if (!statusEl) return;
+  const [a, b] = statusText();
+  statusEl.replaceChildren(h('span', { class: 'st-a' }, a), b ? h('span', { class: 'st-b' }, b) : null);
+}
+
+function renderHome() {
+  const t = now();
+  const today = currentDay(t);
+  homeDay = today;
+  statusEl = h('div', { class: 'status', role: 'status' });
+  const rows = [];
+  for (let r = 0; r < DOORS / 4; r++) {
+    const bags = h('div', { class: 'bags' });
+    for (let c = 0; c < 4; c++) bags.append(bag(r * 4 + c + 1, t, today, c));
+    rows.push(h('div', { class: 'row', style: { '--i': String(r) } }, garland(), bags));
+  }
+  const soundBtn = h('button', { class: 'pill', type: 'button', 'aria-pressed': String(sound.on) }, sound.on ? '🔊 Ton an' : '🔇 Ton aus');
+  soundBtn.addEventListener('click', () => {
+    sound.on = !sound.on; S.sound = sound.on; persist();
+    soundBtn.textContent = sound.on ? '🔊 Ton an' : '🔇 Ton aus';
+    soundBtn.setAttribute('aria-pressed', String(sound.on));
+    if (sound.on) { unlockAudio(); sfx.ok(); }
+  });
+  const solvedCount = Object.keys(S.solved).filter((k) => +k >= 1).length;
+  app.replaceChildren(h('main', { class: 'home' },
+    h('header', { class: 'hero' },
+      h('div', { class: 'kicker' }, 'Advent 2026'),
+      h('h1', {}, 'Dein Adventskalender'),
+      h('p', { class: 'sub' }, '24 Tüten · 24 Rätsel · 1 Geheimnis'),
+      statusEl),
+    h('section', { class: 'rows' }, rows),
+    h('footer', { class: 'foot' },
+      h('div', { class: 'progress' }, h('div', { class: 'bar', style: { width: (solvedCount / 24) * 100 + '%' } })),
+      h('p', { class: 'small' }, `${solvedCount} von 24 Türchen gelöst`),
+      soundBtn)));
+  paintStatus();
+}
+
+// ---------- Overlay (Türchen-Ansicht) ----------
+let overlay = null;
+function closeOverlay() {
+  if (!overlay) return;
+  const o = overlay;
+  overlay = null;
+  o.classList.add('closing');
+  setTimeout(() => o.remove(), 280);
+  document.documentElement.classList.remove('noscroll');
+}
+function openOverlay(paper, label) {
+  if (overlay) overlay.remove();
+  const back = h('button', { class: 'pill back', type: 'button' }, '‹ Kalender');
+  back.addEventListener('click', () => { sfx.tap(); location.hash = '#/'; });
+  overlay = h('div', { class: 'overlay' },
+    h('div', { class: 'sheet' }, h('div', { class: 'topbar' }, back, label ? h('span', { class: 'pill chip' }, label) : null), paper));
+  document.body.append(overlay);
+  document.documentElement.classList.add('noscroll');
+  if (lastBagRect) {
+    const r = paper.getBoundingClientRect();
+    paper.style.transformOrigin = `${lastBagRect.left + lastBagRect.width / 2 - r.left}px ${lastBagRect.top + lastBagRect.height / 2 - r.top}px`;
+    lastBagRect = null;
+  }
+  return overlay;
+}
+
+function head(d, title, emoji) {
+  return h('div', { class: 'door-head' },
+    h('div', { class: 'badge' }, d ? String(d) : '0'),
+    h('div', {}, h('div', { class: 'date' }, dayLabel(d)), h('h1', { class: 'title' }, title, emoji ? h('span', { class: 'temoji' }, ' ' + emoji) : null)));
+}
+
+function countdownWidget(el, door) {
+  const paint = () => {
+    const ms = unlockAt(door) - now();
+    if (ms <= 0) { el.textContent = `Türchen ${door} ist offen ✨`; return false; }
+    const p = split(ms);
+    el.replaceChildren(...[['d', 'Tage'], ['h', 'Std'], ['m', 'Min'], ['s', 'Sek']]
+      .filter(([k]) => k !== 'd' || p.d)
+      .map(([k, l]) => h('div', {}, h('b', {}, k === 'd' ? String(p.d) : pad(p[k])), h('span', {}, l))));
+    return true;
+  };
+  el.classList.add('count');
+  paint();
+  const iv = setInterval(() => { if (!el.isConnected || !paint()) clearInterval(iv); }, 1000);
+}
+
+function showCaught(d, fromScan) {
+  const paper = h('article', { class: 'paper center' },
+    h('div', { class: 'big-emoji' }, fromScan ? '🚨' : '🔒'),
+    h('h1', { class: 'title' }, fromScan ? 'Na? Erwischt!' : `Türchen ${d}`),
+    h('p', {}, `Türchen ${d} geht erst am ${dayLabel(d)} auf. Noch ein bisschen Geduld 🐹`),
+    h('div', { 'data-count': '' }),
+    h('p', { class: 'small' }, fromScan ? 'Den Code hab ich mir gemerkt. Ab dann kannst du das Türchen auch direkt im Kalender öffnen.' : 'Bis dahin bleibt es zu.'));
+  openOverlay(paper, `Türchen ${d}`);
+  countdownWidget(paper.querySelector('[data-count]'), d);
+  if (fromScan) { sfx.bad(); shake(paper.querySelector('.big-emoji')); }
+}
+
+function showNeedScan(d, err) {
+  const input = h('input', { type: 'text', placeholder: 'XXXX-XXXX', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Notfall-Code' });
+  const msg = h('p', { class: 'err' }, err || '');
+  const btn = h('button', { class: 'btn primary', type: 'button' }, 'Türchen öffnen');
+  const form = h('div', { class: 'backup-form' }, input, btn);
+  btn.addEventListener('click', async () => {
+    if (!input.value.trim()) return shake(form);
+    btn.disabled = true; btn.textContent = 'Prüfe …';
+    try {
+      await data();
+      const raw = await keyFromBackup(String(d), input.value, DATA.doors[d], DATA.iter);
+      S.keys[d] = b64uEnc(raw); persist();
+      showDoor(d, true);
+    } catch {
+      btn.disabled = false; btn.textContent = 'Türchen öffnen';
+      msg.textContent = `Dieser Code passt nicht zu Türchen ${d}.`;
+      sfx.bad(); shake(form);
+    }
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
+  const paper = h('article', { class: 'paper center' },
+    h('div', { class: 'big-emoji' }, '📷'),
+    h('h1', { class: 'title' }, `Türchen ${d} ist offen ✨`),
+    h('p', {}, `Scann den Code an Tüte ${d} mit der Kamera deines iPhones.`),
+    msg,
+    h('details', { class: 'backup' }, h('summary', {}, 'Code verloren? Notfall-Code von Kenan eingeben'), form));
+  openOverlay(paper, `Türchen ${d}`);
+}
+
+function showError(text) {
+  openOverlay(h('article', { class: 'paper center' }, h('div', { class: 'big-emoji' }, '🙈'), h('h1', { class: 'title' }, 'Ups'),
+    h('p', {}, text || 'Da hakt gerade etwas. Lad die Seite bitte neu. Wenn es dann immer noch nicht geht, schreib Kenan.')));
+}
+
+async function typewriter(el) {
+  const lines = el.innerHTML.split(/<br\s*\/?>/i).map((s) => { const t = document.createElement('textarea'); t.innerHTML = s.replace(/<[^>]+>/g, ''); return t.value.trim(); });
+  el.textContent = '';
+  el.classList.add('typing');
+  for (const [i, line] of lines.entries()) {
+    if (i) el.append(document.createElement('br'));
+    const span = document.createElement('span');
+    el.append(span);
+    for (const ch of line) { span.textContent += ch; if (!reduced()) await sleep(36); }
+  }
+  el.classList.remove('typing');
+}
+
+function renderWin(d, p, box, live) {
+  const parts = [h('h2', {}, live ? 'Geschafft! 🎉' : 'Gelöst ✓'), h('div', { class: 'win-body', html: p.win.html })];
+  if (p.gift) parts.push(h('div', { class: 'gift' }, p.gift));
+  if (p.number) parts.push(h('div', { class: 'numrem' }, '🔢 Dreh das Foto um und trag die Zahl in deine Sammelkarte ein.'));
+  box.replaceChildren(h('section', { class: 'win' + (live ? ' live' : '') }, parts));
+  if (live) box.querySelectorAll('blockquote.write').forEach((bq) => typewriter(bq));
+  box.querySelectorAll('[data-countdown]').forEach((el) => countdownWidget(el, +el.dataset.countdown));
+}
+
+async function finale(d, p, box) {
+  const stage = h('div', { class: 'f-stage' });
+  const el = h('div', { class: 'finale' }, stage);
+  document.body.append(el);
+  snowColor('255,214,140');
+  sfx.magic();
+  for (const text of ['Zwölf Zahlen.', 'Zwölf Buchstaben.', 'Ein Satz.', 'Den schreib ich dir nicht.', 'Den sag ich dir.']) {
+    const ln = h('div', { class: 'f-line' }, text);
+    stage.replaceChildren(ln);
+    await sleep(80);
+    ln.classList.add('show');
+    await sleep(2200);
+    ln.classList.remove('show');
+    await sleep(800);
+  }
+  const meet = h('div', { class: 'f-meet' }, h('span', { class: 'f-b' }, '🦫'), h('span', { class: 'f-spark' }, '✨'), h('span', { class: 'f-h' }, '🐹'));
+  const last = h('div', { class: 'f-line big' }, 'Schau jetzt zu mir.');
+  stage.replaceChildren(meet, last);
+  await sleep(60);
+  meet.classList.add('go');
+  setTimeout(() => { last.classList.add('show'); sfx.win(); burst({ emoji: ['⭐', '✨', '🎄'], count: 160, y: innerHeight * 0.55 }); }, 1700);
+  setTimeout(() => {
+    const close = h('button', { class: 'pill f-close', type: 'button' }, 'Schließen');
+    close.addEventListener('click', () => { el.classList.add('out'); setTimeout(() => el.remove(), 900); snowColor('255,255,255'); });
+    stage.append(close);
+  }, 6000);
+  renderWin(d, p, box, true);
+}
+
+function stampDoc() {
+  const doc = overlay?.querySelector('.doc');
+  if (!doc) return;
+  sfx.stamp();
+  doc.append(h('div', { class: 'stamp' }, 'BEZAHLT'));
+  shake(doc);
+}
+
+function renderDoor(d, p) {
+  const prog = (S.prog[d] ||= { step: 0, data: {}, tries: 0, hints: 0 });
+  const solved = () => !!S.solved[d];
+  const stepsBox = h('div', { class: 'steps' });
+  const hintBox = h('div', { class: 'hints' });
+  const winBox = h('div', { class: 'win-slot' });
+  const paper = h('article', { class: 'paper' }, head(d, p.title, p.emoji), h('div', { class: 'story', html: p.story }), stepsBox, hintBox, winBox);
+  openOverlay(paper, d ? `Türchen ${d}` : 'Test');
+
+  function updateHints() {
+    const total = p.hints?.length || 0;
+    const avail = Math.min(total, p.hintsFree ? total : prog.tries >= 4 ? 2 : prog.tries >= 2 ? 1 : 0);
+    hintBox.replaceChildren(...(p.hints || []).slice(0, prog.hints).map((t, i) => h('div', { class: 'hint' }, h('b', {}, `💡 Tipp ${i + 1}: `), t)));
+    if (!solved() && prog.hints < avail) {
+      const b = h('button', { class: 'btn ghost hint-btn', type: 'button' }, `💡 Tipp anzeigen (${prog.hints + 1}/${total})`);
+      b.addEventListener('click', () => { prog.hints++; persist(); sfx.pop(); updateHints(); });
+      hintBox.append(b);
+    }
+  }
+
+  function mount(i, animate) {
+    const step = p.steps[i];
+    const fn = STEPS[step.type];
+    if (!fn) return null;
+    let fired = false;
+    const ctx = {
+      door: d,
+      saved: prog.data[i] || {},
+      done: solved() || i < prog.step,
+      sfx,
+      save: (obj) => { prog.data[i] = obj; persist(); },
+      good: () => sfx.ok(),
+      fail: (el) => { prog.tries++; persist(); sfx.bad(); if (el) shake(el); updateHints(); },
+      solve: () => { if (!fired) { fired = true; stepSolved(i); } },
+    };
+    const el = fn(step, ctx);
+    if (animate) el.classList.add('enter');
+    stepsBox.append(el);
+    return el;
+  }
+
+  function stepSolved(i) {
+    if (solved() || i < prog.step) return;
+    prog.step = i + 1;
+    persist();
+    if (prog.step < p.steps.length) {
+      sfx.ok();
+      const el = mount(prog.step, true);
+      setTimeout(() => el?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 450);
+      return;
+    }
+    S.solved[d] = { at: now(), tries: prog.tries };
+    persist();
+    updateHints();
+    celebrate();
+  }
+
+  function celebrate() {
+    const fx = p.win.fx;
+    if (fx === 'finale') { finale(d, p, winBox); return; }
+    sfx.win();
+    if (fx === 'stamp') stampDoc();
+    const emoji = p.win.emoji || ['✨', '⭐'];
+    burst({ emoji, y: innerHeight * 0.42 });
+    setTimeout(() => burst({ x: innerWidth * 0.15, y: innerHeight * 0.6, emoji, count: 55, power: 0.85 }), 260);
+    setTimeout(() => burst({ x: innerWidth * 0.85, y: innerHeight * 0.6, emoji, count: 55, power: 0.85 }), 480);
+    if (fx === 'popcorn') setTimeout(() => burst({ emoji: ['🍿', '🍿', '🍿'], count: 90, power: 1.1 }), 700);
+    renderWin(d, p, winBox, true);
+    setTimeout(() => winBox.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 650);
+  }
+
+  if (solved()) {
+    p.steps.forEach((_, i) => mount(i, false));
+    renderWin(d, p, winBox, false);
+    if (p.win.fx === 'stamp') paper.querySelector('.doc')?.append(h('div', { class: 'stamp still' }, 'BEZAHLT'));
+  } else {
+    for (let i = 0; i <= Math.min(prog.step, p.steps.length - 1); i++) mount(i, false);
+  }
+  updateHints();
+}
+
+// ---------- Ablauf ----------
+async function showDoor(d, fromScan) {
+  if (!(d >= 0 && d <= DOORS)) { location.hash = '#/'; return; }
+  if (!isOpen(d, now())) return showCaught(d, fromScan);
+  try { await data(); } catch { return showError('Ich komme gerade nicht an die Rätsel. Hast du Internet?'); }
+  const entry = DATA.doors[d];
+  if (!entry) return showError();
+  let raw = S.keys[d] ? b64uDec(S.keys[d]) : null;
+  if (!raw && S.tokens[d]) {
+    try { raw = await keyFromToken(String(d), S.tokens[d], entry); S.keys[d] = b64uEnc(raw); persist(); }
+    catch { delete S.tokens[d]; persist(); return showNeedScan(d, 'Dieser Code gehört nicht zu diesem Türchen.'); }
+  }
+  if (!raw) return showNeedScan(d);
+  try { payloads[d] ||= await openPayload(entry, raw); }
+  catch { delete S.keys[d]; persist(); return showNeedScan(d, 'Da ist etwas schiefgelaufen. Scann den Code bitte nochmal.'); }
+  if (fromScan && !S.solved[d]) sfx.unlock();
+  renderDoor(d, payloads[d]);
+}
+
+function route() {
+  const hash = location.hash;
+  const scan = hash.match(/^#(\d{1,2})\.([A-Za-z0-9_-]{16,40})$/);
+  if (scan) {
+    const d = +scan[1];
+    if (d >= 0 && d <= DOORS) { S.tokens[d] = scan[2]; persist(); }
+    history.replaceState(null, '', location.pathname + location.search + '#/t/' + d);
+    if (!app.querySelector('.home')) renderHome();
+    return showDoor(d, true);
+  }
+  const m = hash.match(/^#\/t\/(\d{1,2})$/);
+  if (m) {
+    if (!app.querySelector('.home')) renderHome();
+    return showDoor(+m[1], false);
+  }
+  closeOverlay();
+  renderHome();
+}
+
+function intro() {
+  return new Promise((resolve) => {
+    const go = h('button', { class: 'btn primary gold', type: 'button' }, 'Los geht\'s ✨');
+    const el = h('div', { class: 'intro' }, h('div', { class: 'intro-in' },
+      h('div', { class: 'intro-ham' }, '🐹'),
+      h('h1', {}, 'Psst …'),
+      h('p', {}, currentDay(now()) ? 'Hier wartet jeden Tag ein neues Rätsel auf dich.' : 'Ab dem 1. Dezember wartet hier jeden Tag ein Rätsel auf dich.'),
+      h('p', { class: 'small dim' }, 'Am schönsten mit Ton 🔊'),
+      go));
+    go.addEventListener('click', () => {
+      unlockAudio(); sfx.unlock();
+      S.intro = true; persist();
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); resolve(); }, 650);
+    });
+    document.body.append(el);
+  });
+}
+
+async function boot() {
+  startSnow(document.getElementById('snow'));
+  addEventListener('pointerdown', () => unlockAudio(), { once: true });
+  window.addEventListener('unhandledrejection', () => toast('Ups, da hat etwas gehakt. Lad die Seite neu, falls etwas fehlt.'));
+  if (!S.intro) { renderHome(); await intro(); }
+  route();
+  addEventListener('hashchange', route);
+  addEventListener('pageshow', (e) => { if (e.persisted) route(); });
+  setInterval(() => {
+    if (currentDay(now()) !== homeDay && !overlay) renderHome();
+    else paintStatus();
+  }, 1000);
+}
+
+boot();
