@@ -1,5 +1,5 @@
 // Zeitreise: Karten per Ziehen in die richtige Reihenfolge bringen.
-import { h, tiles, sleep } from '../ui.js?v=mx1tvo0i';
+import { h, tiles, sleep } from '../ui.js?v=mx1x0eyr';
 
 export function sort(step, ctx) {
   const wrap = h('div', { class: 'step step-sort' }, step.intro ? h('div', { class: 'step-intro', html: step.intro }) : null);

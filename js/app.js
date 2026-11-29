@@ -1,9 +1,9 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx1tvo0i';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx1tvo0i';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx1tvo0i';
-import { STEPS } from './steps/index.js?v=mx1tvo0i';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx1tvo0i';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx1x0eyr';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx1x0eyr';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx1x0eyr';
+import { STEPS } from './steps/index.js?v=mx1x0eyr';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx1x0eyr';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -253,7 +253,7 @@ function bubbles(root, start = 200, step = 330, sound = false) {
 
 function renderWin(d, p, box, live) {
   const parts = [h('h2', {}, live ? 'Jaaa geschafft 🥳' : 'Gelöst ✓'), h('div', { class: 'win-body', html: p.win.html })];
-  if (p.gift) parts.push(h('div', { class: 'gift' }, p.gift));
+  if (p.gift) parts.push(h('div', { class: 'gift', html: p.gift }));
   if (p.number) parts.push(h('div', { class: 'numrem' }, '🔢 Dreh das Foto um und trag die Zahl in deine Sammelkarte ein'));
   box.replaceChildren(h('section', { class: 'win' + (live ? ' live' : '') }, parts));
   if (live) bubbles(box, 500, 300);
