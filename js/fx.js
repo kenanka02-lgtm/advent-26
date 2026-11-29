@@ -1,5 +1,5 @@
 // Effekte: Schnee, Konfetti, Töne (alles selbst gezeichnet bzw. synthetisiert, keine Dateien).
-import { reduced } from './ui.js?v=mx2g739k';
+import { reduced } from './ui.js?v=mx2gtyvp';
 
 const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 
@@ -12,7 +12,7 @@ function fitCanvas(c) {
 }
 
 // ---------- Schnee ----------
-const snow = { flakes: [], color: '255,255,255', running: false, last: 0 };
+const snow = { flakes: [], color: '255,255,255', running: false, last: 0, wind: 0, storm: 0, make: null };
 export function startSnow(canvas) {
   const ctx = canvas.getContext('2d');
   const make = (init) => ({
@@ -24,6 +24,7 @@ export function startSnow(canvas) {
     ph: Math.random() * Math.PI * 2,
     a: 0.35 + Math.random() * 0.55,
   });
+  snow.make = make;
   const count = () => (reduced() ? 18 : Math.round(Math.min(110, innerWidth * innerHeight / 9000)));
   let lastW = 0;
   const reset = () => {
@@ -39,20 +40,34 @@ export function startSnow(canvas) {
     if (!document.hidden) {
       const d = DPR();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const k = 1 + snow.storm * 2.6;
+      const gust = snow.wind + snow.storm * 320 * Math.sin(t / 420);
+      let dead = false;
       for (const f of snow.flakes) {
-        f.y += f.vy * dt * (reduced() ? 0.3 : 1);
+        f.y += f.vy * dt * (reduced() ? 0.3 : 1) * k;
+        f.x += gust * dt * (0.4 + f.r / 3);
+        if (f.x < -30) f.x += innerWidth + 60; else if (f.x > innerWidth + 30) f.x -= innerWidth + 60;
         f.ph += dt * 0.8;
         const x = f.x + Math.sin(f.ph) * f.sway;
-        if (f.y > innerHeight + 10) Object.assign(f, make(false));
+        if (f.y > innerHeight + 10) { if (f.tmp && snow.storm < 0.3) { f.dead = dead = true; continue; } Object.assign(f, make(false)); }
         ctx.beginPath();
         ctx.fillStyle = `rgba(${snow.color},${f.a})`;
         ctx.arc(x * d, f.y * d, f.r * d, 0, Math.PI * 2);
         ctx.fill();
       }
+      if (dead) snow.flakes = snow.flakes.filter((f) => !f.dead);
+      snow.storm = Math.max(0, snow.storm - dt / 3.2);
     }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+}
+export const snowWind = (v) => { snow.wind = v; };
+// Schneesturm (beim Schütteln): kurz viel mehr Flocken, schneller, mit Böen
+export function snowStorm() {
+  if (reduced() || !snow.make) return;
+  snow.storm = 1;
+  if (snow.flakes.filter((f) => f.tmp).length < 150) for (let i = 0; i < 140; i++) snow.flakes.push({ ...snow.make(true), tmp: true });
 }
 export const snowColor = (rgb) => { snow.color = rgb; };
 
@@ -173,6 +188,8 @@ export const sfx = {
   },
   unlock: () => [392, 523.25, 659.25, 783.99].forEach((f, i) => bell(f, i * 0.07, 0.6, 0.1)),
   stamp: () => { noise(0, 0.25, 0.9, 180); tone(70, 0, 0.25, { vol: 0.35, to: 45 }); },
+  whoosh: () => { noise(0, 1.5, 0.45, 520); noise(0.25, 1.3, 0.3, 900); },
+  level: () => [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => bell(f, i * 0.075, 0.9, 0.11)),
   magic: () => { for (let i = 0; i < 14; i++) bell(700 + i * 120 + Math.random() * 60, i * 0.09, 1.4, 0.06); },
 };
 

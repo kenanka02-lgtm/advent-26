@@ -1,5 +1,5 @@
 // Buchstabensalat: Wörter mit dem Finger markieren; übrige Buchstaben ergeben die Nachricht.
-import { h, svg, sleep, cellFromEvent } from '../ui.js?v=mx2g739k';
+import { h, svg, sleep, cellFromEvent } from '../ui.js?v=mx2gtyvp';
 
 const COLORS = ['#f2c14e', '#7fc8a9', '#f49ac1', '#8ab6ff', '#ffb36b', '#b39ddb', '#90d26d', '#ff8a80', '#6fd3e0', '#e6b3ff'];
 const k = (cells) => cells.map((p) => p.join(',')).join('|');

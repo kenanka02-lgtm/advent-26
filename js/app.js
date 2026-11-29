@@ -1,9 +1,10 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2g739k';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2g739k';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio, music, musicStart, musicStop } from './fx.js?v=mx2g739k';
-import { STEPS } from './steps/index.js?v=mx2g739k';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2g739k';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2gtyvp';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2gtyvp';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio, music, musicStart, musicStop } from './fx.js?v=mx2gtyvp';
+import { STEPS } from './steps/index.js?v=mx2gtyvp';
+import { startWorld, askMotion, needsMotionPermission, tilt } from './world.js?v=mx2gtyvp';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2gtyvp';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -40,6 +41,35 @@ const payloads = {};
 const app = document.getElementById('app');
 const pad = (n) => String(n).padStart(2, '0');
 const cd = (p) => (p.d ? `${p.d} ${p.d === 1 ? 'Tag' : 'Tage'} ${pad(p.h)}:${pad(p.m)}:${pad(p.s)}` : `${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`);
+
+// ---------- Spiel-Ebene: Level, Titel, Serie ----------
+const TITLES = [[0, 'Neuling'], [1, 'Anfängerin'], [4, 'Spürnase'], [8, 'Detektivin'], [12, 'Rätselprofi'], [16, 'Meisterin'], [20, 'Legende'], [24, 'Rätselkönigin 👑']];
+const solvedN = () => Object.keys(S.solved).filter((k) => +k >= 1).length;
+const rank = (n) => TITLES.filter(([m]) => n >= m).at(-1);
+const nextRank = (n) => TITLES.find(([m]) => m > n);
+function streak() {
+  const today = currentDay(now());
+  let n = 0;
+  for (let d = S.solved[today] ? today : today - 1; d >= 1; d--) {
+    const at = S.solved[d]?.at;
+    if (!at || at < unlockAt(d) || at >= unlockAt(d) + 864e5) break;
+    n++;
+  }
+  return n;
+}
+function hud() {
+  const n = solvedN();
+  const [from, title] = rank(n);
+  const nx = nextRank(n);
+  const pct = nx ? ((n - from) / (nx[0] - from)) * 100 : 100;
+  const st = streak();
+  return h('div', { class: 'hud' },
+    h('div', { class: 'hud-lvl' }, h('b', {}, String(n)), h('span', {}, 'Level')),
+    h('div', { class: 'hud-main' },
+      h('div', { class: 'hud-top' }, h('span', { class: 'hud-title' }, title), st >= 2 ? h('span', { class: 'hud-streak' }, `🔥 ${st} Tage`) : null),
+      h('div', { class: 'hud-bar' }, h('i', { style: { '--w': pct + '%' } })),
+      h('div', { class: 'hud-sub' }, nx ? `noch ${nx[0] - n} bis ${nx[1]}` : 'Alles geschafft 🎄')));
+}
 
 // ---------- Startseite ----------
 const SAG = (x) => 4 + 88 * x * (1 - x); // Durchhang der Girlande (Bézier M0 4 Q50 48 100 4; y in px bei x in 0..1)
@@ -136,6 +166,7 @@ function renderHome() {
     if (music.on) { unlockAudio(); musicStart(); } else musicStop();
   });
   const wrappedBtn = S.solved[24] && S.keys[24] ? h('button', { class: 'pill gold-pill', type: 'button', onclick: openWrapped }, '🎞️ Unser 2026') : null;
+  const albumBtn = h('button', { class: 'pill album-pill', type: 'button', onclick: () => { sfx.pop(); openAlbum(); } }, `📒 Sammelalbum ${Object.keys(S.stick || {}).length}/24`);
   const solvedCount = Object.keys(S.solved).filter((k) => +k >= 1).length;
   const probeBar = PROBE ? h('div', { class: 'probe-bar' }, h('span', {}, '🧪 Probemodus · alles offen · zählt nicht'),
     h('button', { class: 'pill', type: 'button', onclick: endProbe }, 'Beenden')) : null;
@@ -146,7 +177,8 @@ function renderHome() {
       h('h1', {}, 'Dein Adventskalender'),
       h('p', { class: 'sub' }, '24 Tüten · 24 Rätsel · 1 Geheimnis'),
       statusEl,
-      wrappedBtn ? h('div', { class: 'wrapped-row' }, wrappedBtn) : null),
+      hud(),
+      h('div', { class: 'wrapped-row' }, wrappedBtn, albumBtn)),
     h('section', { class: 'rows' }, rows),
     h('footer', { class: 'foot' },
       h('div', { class: 'progress' }, h('div', { class: 'bar', style: { width: (solvedCount / 24) * 100 + '%' } })),
@@ -272,6 +304,19 @@ function bubbles(root, start = 200, step = 330, sound = false) {
 
 function renderWin(d, p, box, live) {
   const parts = [h('h2', {}, live ? 'Jaaa geschafft 🥳' : 'Gelöst ✓'), h('div', { class: 'win-body', html: p.win.html })];
+  const st = S.solved[d];
+  const seenAt = S.seen?.[d];
+  if (d > 0 && st) {
+    const bits = [];
+    if (typeof seenAt === 'number' && st.at > seenAt) {
+      const sec = Math.round((st.at - seenAt) / 1000);
+      bits.push(sec < 3600 ? `⏱️ ${Math.floor(sec / 60)}:${pad(sec % 60)} min` : `⏱️ ${Math.floor(sec / 3600)} Std ${Math.floor(sec / 60) % 60} min`);
+    }
+    const hints = S.prog[d]?.hints || 0;
+    bits.push(hints ? `💡 ${hints} ${hints === 1 ? 'Tipp' : 'Tipps'}` : '💡 ohne Tipps');
+    if (S.stick?.[d]) bits.push(`+1 Sticker ${S.stick[d].e}`);
+    parts.splice(1, 0, h('div', { class: 'stats' }, bits.map((b) => h('span', {}, b))));
+  }
   if (p.gift) parts.push(h('div', { class: 'gift', html: p.gift }));
   if (p.code) {
     parts.push(h('div', { class: 'numrem' + (live ? ' live' : '') },
@@ -384,6 +429,122 @@ function showWrapped(slides) {
   show(0);
 }
 
+// ---------- „Geschafft“-Banner ----------
+function mission(d, before) {
+  const n = solvedN();
+  const up = rank(n)[1] !== rank(before)[1];
+  const el = h('div', { class: 'mission' + (up ? ' up' : '') },
+    h('div', { class: 'ms-band' },
+      h('div', { class: 'ms-k' }, `Türchen ${d}`),
+      h('div', { class: 'ms-big' }, 'Geschafft'),
+      h('div', { class: 'ms-sub' }, `Level ${n} · ${S.stick?.[d]?.e || '⭐'} Sticker eingeklebt`),
+      up ? h('div', { class: 'ms-rank' }, `🎖️ Neuer Titel: ${rank(n)[1]}`) : null));
+  document.body.append(el);
+  if (up) setTimeout(() => sfx.level(), 500);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, up ? 3400 : 2600);
+}
+
+// ---------- Sammelalbum mit Holo-Stickern ----------
+function openAlbum() {
+  const stick = S.stick || {};
+  const n = Object.keys(stick).length;
+  const close = h('button', { class: 'wr-close', type: 'button', 'aria-label': 'Schließen' }, '✕');
+  const grid = h('div', { class: 'al-grid' });
+  for (let d = 1; d <= 24; d++) {
+    const s = stick[d];
+    if (s) {
+      const b = h('button', { class: 'stk', type: 'button', style: { '--i': String(d) }, 'aria-label': `Sticker ${d}: ${s.t}` }, h('span', { class: 'stk-e' }, s.e), h('span', { class: 'stk-n' }, String(d)));
+      b.addEventListener('click', () => zoomSticker(d, s));
+      grid.append(b);
+    } else grid.append(h('div', { class: 'stk empty' }, h('span', { class: 'stk-n' }, String(d))));
+  }
+  const el = h('div', { class: 'album' }, close, h('div', { class: 'al-in' },
+    h('div', { class: 'kicker' }, 'Sammelalbum'),
+    h('h2', {}, n === 24 ? 'Komplett 👑' : `${n} von 24`),
+    h('p', { class: 'al-sub' }, n ? 'Tipp auf einen Sticker' : 'Jedes gelöste Türchen gibt einen Sticker :)'),
+    grid));
+  const end = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  close.addEventListener('click', end);
+  document.body.append(el);
+}
+
+function zoomSticker(d, s) {
+  sfx.flip();
+  const card = h('div', { class: 'holo' }, h('div', { class: 'holo-e' }, s.e), h('div', { class: 'holo-t' }, s.t), h('div', { class: 'holo-d' }, dayLabel(d)), h('div', { class: 'holo-n' }, String(d)), h('div', { class: 'holo-foil' }));
+  const el = h('div', { class: 'zoom' }, card, h('p', { class: 'small dim' }, 'Kipp dein Handy :)'));
+  let px = null;
+  let alive = true;
+  el.addEventListener('pointermove', (e) => { const r = card.getBoundingClientRect(); px = { x: ((e.clientX - r.left) / r.width - 0.5) * 2, y: ((e.clientY - r.top) / r.height - 0.5) * 2 }; });
+  const loop = () => {
+    if (!alive) return;
+    const x = px ? px.x : tilt.x;
+    const y = px ? px.y : tilt.y;
+    card.style.transform = `rotateY(${(x * 18).toFixed(1)}deg) rotateX(${(-y * 14).toFixed(1)}deg)`;
+    card.style.setProperty('--mx', (50 + x * 40).toFixed(1) + '%');
+    card.style.setProperty('--my', (50 + y * 40).toFixed(1) + '%');
+    requestAnimationFrame(loop);
+  };
+  if (!reduced()) requestAnimationFrame(loop);
+  el.addEventListener('click', () => { alive = false; el.classList.add('out'); setTimeout(() => el.remove(), 350); });
+  document.body.append(el);
+}
+
+// ---------- Kino-Vorspann (erster Besuch) ----------
+function opening() {
+  return new Promise((resolve) => {
+    const stage = h('div', { class: 'op-stage' });
+    const skip = h('button', { class: 'op-skip', type: 'button' }, 'Überspringen ›');
+    const gate = h('button', { class: 'op-gate', type: 'button' },
+      h('span', { class: 'op-ham' }, '🐹'), h('span', { class: 'op-tap' }, 'Mach Ton an und tipp hier :)'), h('span', { class: 'op-ring' }));
+    const el = h('div', { class: 'opening' }, h('div', { class: 'op-stars' }), h('div', { class: 'op-bar top' }), h('div', { class: 'op-bar bot' }), stage, gate);
+    document.body.append(el);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      S.intro = true; S.cine = true; persist();
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); resolve(); }, 900);
+    };
+    skip.addEventListener('click', (e) => { e.stopPropagation(); sfx.tap(); finish(); });
+    const line = async (html, ms) => {
+      if (done) return;
+      const l = h('div', { class: 'op-line', html });
+      stage.replaceChildren(l);
+      await sleep(80);
+      l.classList.add('show');
+      await sleep(ms);
+      l.classList.remove('show');
+      await sleep(900);
+    };
+    gate.addEventListener('click', async () => {
+      unlockAudio();
+      if (needsMotionPermission()) askMotion((r) => { S.motion = r; persist(); });
+      sfx.unlock();
+      gate.remove();
+      el.classList.add('rolling');
+      el.append(skip);
+      setTimeout(() => musicStart(), 600);
+      await sleep(1100);
+      await line('Kenan präsentiert', 2300);
+      await line('eine Biber und Hamster Produktion<br><b>🦫 🐹</b>', 2400);
+      await line('24 Tage<br>24 Rätsel<br>1 Geheimnis', 2700);
+      if (done) return;
+      const go = h('button', { class: 'btn primary gold op-go', type: 'button' }, 'Los gehts ✨');
+      go.addEventListener('click', () => { sfx.ok(); finish(); });
+      stage.replaceChildren(h('div', { class: 'op-title' },
+        h('div', { class: 'op-kicker' }, 'Nur für dich 🐹'),
+        h('div', { class: 'op-big' }, 'Advent', h('span', {}, '2026')),
+        h('p', { class: 'op-sub' }, currentDay(now()) ? 'Jeden Tag wartet hier ein neues Rätsel' : 'Ab 1. Dezember wartet hier jeden Tag ein Rätsel'),
+        h('p', { class: 'op-hint' }, 'Kleiner Tipp: kipp mal dein Handy und schüttel es'),
+        go));
+      skip.remove();
+      sfx.magic();
+      burst({ emoji: ['✨', '⭐', '❄️'], count: 130, y: innerHeight * 0.42 });
+    });
+  });
+}
+
 // ---------- Kino-Moment, wenn ein neues Türchen zum ersten Mal aufgeht ----------
 function unlockScene(d) {
   if (reduced()) return;
@@ -457,10 +618,13 @@ function renderDoor(d, p) {
       setTimeout(() => el?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 450);
       return;
     }
+    const before = solvedN();
     S.solved[d] = { at: now(), tries: prog.tries };
+    if (d > 0) (S.stick ||= {})[d] = { e: p.emoji || '⭐', t: p.title };
     persist();
     updateHints();
     celebrate();
+    if (d > 0 && p.win.fx !== 'finale') setTimeout(() => mission(d, before), 350);
   }
 
   function celebrate() {
@@ -478,6 +642,7 @@ function renderDoor(d, p) {
   }
 
   if (solved()) {
+    if (d > 0 && !S.stick?.[d]) { (S.stick ||= {})[d] = { e: p.emoji || '⭐', t: p.title }; persist(); }
     p.steps.forEach((_, i) => mount(i, false));
     renderWin(d, p, winBox, false);
     if (p.win.fx === 'stamp') paper.querySelector('.doc')?.append(h('div', { class: 'stamp still' }, 'BEZAHLT'));
@@ -504,7 +669,7 @@ async function showDoor(d, fromScan) {
   catch { delete S.keys[d]; persist(); return showNeedScan(d, 'Da ist was schiefgelaufen. Scann den Code nochmal'); }
   S.seen ||= {};
   const first = d > 0 && !S.seen[d] && !S.solved[d];
-  if (first) { S.seen[d] = true; persist(); unlockScene(d); } else if (fromScan && !S.solved[d]) sfx.unlock();
+  if (first) { S.seen[d] = now(); persist(); unlockScene(d); } else if (fromScan && !S.solved[d]) sfx.unlock();
   renderDoor(d, payloads[d]);
 }
 
@@ -549,30 +714,13 @@ function route() {
   renderHome();
 }
 
-function intro() {
-  return new Promise((resolve) => {
-    const go = h('button', { class: 'btn primary gold', type: 'button' }, 'Los gehts ✨');
-    const el = h('div', { class: 'intro' }, h('div', { class: 'intro-in' },
-      h('div', { class: 'intro-ham' }, '🐹'),
-      h('h1', {}, 'Psst'),
-      h('p', {}, currentDay(now()) ? 'Hier wartet jeden Tag ein neues Rätsel auf dich' : 'Ab 1. Dezember wartet hier jeden Tag ein Rätsel auf dich'),
-      h('p', { class: 'small dim' }, 'Mach am besten Ton an :)'),
-      go));
-    go.addEventListener('click', () => {
-      unlockAudio(); sfx.unlock(); musicStart();
-      S.intro = true; persist();
-      el.classList.add('out');
-      setTimeout(() => { el.remove(); resolve(); }, 650);
-    });
-    document.body.append(el);
-  });
-}
-
 async function boot() {
   startSnow(document.getElementById('snow'));
-  addEventListener('pointerdown', () => { unlockAudio(); if (S.intro) musicStart(); }, { once: true });
+  try { startWorld({ motion: S.motion }); } catch { /* Deko, darf nie stören */ }
+  addEventListener('pointerdown', () => { unlockAudio(); if (S.cine) musicStart(); }, { once: true });
+  addEventListener('click', () => { if (S.cine && S.motion === 'granted' && needsMotionPermission()) askMotion(); }, { once: true });
   window.addEventListener('unhandledrejection', () => toast('Ups da hat was gehakt. Lad die Seite neu falls was fehlt'));
-  if (!S.intro) { renderHome(); await intro(); }
+  if (!S.cine) { renderHome(); await opening(); }
   route();
   addEventListener('hashchange', route);
   addEventListener('pageshow', (e) => { if (e.persisted) route(); });

@@ -1,6 +1,6 @@
 // Einfache Rätsel-Bausteine: Antwortfelder, Auswahl, Schätz-Regler, Aufdeck-Karten, Knopf, Finale.
-import { h, shake, tiles, fmt, countUp, splitEmoji, toast, sleep } from '../ui.js?v=mx2g739k';
-import { matches, isFreeAnswer } from '../match.js?v=mx2g739k';
+import { h, shake, tiles, fmt, countUp, splitEmoji, toast, sleep } from '../ui.js?v=mx2gtyvp';
+import { matches, isFreeAnswer } from '../match.js?v=mx2gtyvp';
 
 const intro = (step) => (step.intro ? h('div', { class: 'step-intro', html: step.intro }) : null);
 

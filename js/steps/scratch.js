@@ -1,5 +1,5 @@
 // Rubbellos: Silberschicht mit dem Finger freirubbeln.
-import { h } from '../ui.js?v=mx2g739k';
+import { h } from '../ui.js?v=mx2gtyvp';
 
 export function scratch(step, ctx) {
   const wrap = h('div', { class: 'step step-scratch' }, step.intro ? h('div', { class: 'step-intro', html: step.intro }) : null);
