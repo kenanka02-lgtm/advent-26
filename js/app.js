@@ -1,22 +1,28 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx2epq62';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2epq62';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx2epq62';
-import { STEPS } from './steps/index.js?v=mx2epq62';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2epq62';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2etibp';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2etibp';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx2etibp';
+import { STEPS } from './steps/index.js?v=mx2etibp';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2etibp';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const params = new URLSearchParams(location.search);
-const offset = LOCAL && params.get('now') ? Date.parse(params.get('now')) - Date.now() : 0;
+// Probemodus (nur mit Kenans geheimem Probe-Link): alles offen, eigener Speicher, zählt nicht
+const PROBE_KEY = 'advent26probe';
+function loadProbe() { try { const p = JSON.parse(localStorage.getItem(PROBE_KEY)); return p && p.until > Date.now() && p.keys ? p : null; } catch { return null; } }
+const PROBE = loadProbe();
+const offset = PROBE ? Date.parse('2026-12-24T10:00:00+01:00') - Date.now()
+  : LOCAL && params.get('now') ? Date.parse(params.get('now')) - Date.now() : 0;
 const now = () => Date.now() + offset;
 
 // ---------- Speicher ----------
-const STORE = 'advent26';
+const STORE = PROBE ? 'advent26probe-state' : 'advent26';
 if (LOCAL && params.has('reset')) { try { localStorage.removeItem(STORE); } catch { /* egal */ } }
 function load() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
 const S = Object.assign({ tokens: {}, keys: {}, solved: {}, prog: {}, sound: true, intro: false }, load());
 const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { /* privater Modus */ } };
+if (PROBE) Object.assign(S.keys, PROBE.keys);
 sound.on = S.sound !== false;
 
 // ---------- Daten ----------
@@ -122,7 +128,10 @@ function renderHome() {
     if (sound.on) { unlockAudio(); sfx.ok(); }
   });
   const solvedCount = Object.keys(S.solved).filter((k) => +k >= 1).length;
+  const probeBar = PROBE ? h('div', { class: 'probe-bar' }, h('span', {}, '🧪 Probemodus · alles offen · zählt nicht'),
+    h('button', { class: 'pill', type: 'button', onclick: endProbe }, 'Beenden')) : null;
   app.replaceChildren(h('main', { class: 'home' },
+    probeBar,
     h('header', { class: 'hero' },
       h('div', { class: 'kicker' }, 'Advent 2026'),
       h('h1', {}, 'Dein Adventskalender'),
@@ -424,8 +433,30 @@ async function showDoor(d, fromScan) {
   renderDoor(d, payloads[d]);
 }
 
+async function startProbe(token) {
+  try {
+    await data();
+    const { keys } = await openProbe(DATA.probe, token);
+    localStorage.setItem(PROBE_KEY, JSON.stringify({ keys, until: Date.now() + 24 * 3600e3 }));
+    history.replaceState(null, '', location.pathname);
+    location.reload();
+  } catch {
+    history.replaceState(null, '', location.pathname + '#/');
+    toast('Der Probe-Link passt nicht');
+    renderHome();
+  }
+}
+
+function endProbe() {
+  try { localStorage.removeItem(PROBE_KEY); localStorage.removeItem('advent26probe-state'); } catch { /* egal */ }
+  history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+
 function route() {
   const hash = location.hash;
+  const probe = hash.match(/^#probe\.([A-Za-z0-9_-]{16,40})$/);
+  if (probe) return startProbe(probe[1]);
   const scan = hash.match(/^#(\d{1,2})\.([A-Za-z0-9_-]{16,40})$/);
   if (scan) {
     const d = +scan[1];

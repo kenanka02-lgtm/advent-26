@@ -379,6 +379,11 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 
 .boot { display: grid; place-items: center; min-height: 100dvh; font-size: 40px; animation: hop 1.4s infinite; }
 
+/* ===== Probemodus ===== */
+.probe-bar { position: sticky; top: calc(env(safe-area-inset-top) + 6px); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 14px; padding: 8px 8px 8px 14px; border-radius: 999px; background: rgba(242,193,78,.95); color: #4e3200; font: 800 13px var(--sans); box-shadow: 0 8px 20px rgba(0,0,0,.3); }
+.probe-bar .pill { background: rgba(0,0,0,.18); border-color: transparent; color: #fff; padding: 7px 12px; }
+
 /* ===== Tausch-Puzzle ===== */
 .pz { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 4px; width: 100%; aspect-ratio: 1; padding: 4px; border-radius: 16px; background: #e6d6c0;
   transition: gap .5s ease, padding .5s ease, box-shadow .5s ease; }

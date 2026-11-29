@@ -48,3 +48,11 @@ export async function keyFromBackup(door, code, entry, iterations) {
 export async function openPayload(entry, rawKey) {
   return JSON.parse(td.decode(await aesOpen(rawKey, entry.p)));
 }
+
+export async function openProbe(entry, token) {
+  const ikm = await subtle().importKey('raw', b64uDec(token), 'HKDF', false, ['deriveKey']);
+  const kek = await subtle().deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: te.encode('advent26'), info: te.encode('probe') },
+    ikm, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return JSON.parse(td.decode(await aesOpen(kek, entry)));
+}
