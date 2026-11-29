@@ -1,5 +1,5 @@
 // Labyrinth: mit dem Finger vom Start zum Ziel ziehen; Buchstaben auf dem Weg werden eingesammelt.
-import { h, svg } from '../ui.js?v=mx2etibp';
+import { h, svg } from '../ui.js?v=mx2g739k';
 
 const S = 10;
 const STEP = { E: [0, 1], S: [1, 0], W: [0, -1], N: [-1, 0] };

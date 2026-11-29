@@ -1,5 +1,5 @@
 // Tausch-Puzzle: zwei Teile antippen, sie tauschen den Platz. Das Bild wird im Browser gezeichnet.
-import { h } from '../ui.js?v=mx2etibp';
+import { h } from '../ui.js?v=mx2g739k';
 
 function paint(step) {
   const c = document.createElement('canvas');

@@ -1,9 +1,9 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2etibp';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2etibp';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx2etibp';
-import { STEPS } from './steps/index.js?v=mx2etibp';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2etibp';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2g739k';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2g739k';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio, music, musicStart, musicStop } from './fx.js?v=mx2g739k';
+import { STEPS } from './steps/index.js?v=mx2g739k';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2g739k';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -24,6 +24,7 @@ const S = Object.assign({ tokens: {}, keys: {}, solved: {}, prog: {}, sound: tru
 const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { /* privater Modus */ } };
 if (PROBE) Object.assign(S.keys, PROBE.keys);
 sound.on = S.sound !== false;
+music.on = S.music !== false;
 
 // ---------- Daten ----------
 let DATA = null;
@@ -125,8 +126,16 @@ function renderHome() {
     sound.on = !sound.on; S.sound = sound.on; persist();
     soundBtn.textContent = sound.on ? '🔊 Ton an' : '🔇 Ton aus';
     soundBtn.setAttribute('aria-pressed', String(sound.on));
-    if (sound.on) { unlockAudio(); sfx.ok(); }
+    if (sound.on) { unlockAudio(); sfx.ok(); musicStart(); } else musicStop();
   });
+  const musicBtn = h('button', { class: 'pill', type: 'button', 'aria-pressed': String(music.on) }, music.on ? '🎵 Musik an' : '🎵 Musik aus');
+  musicBtn.addEventListener('click', () => {
+    music.on = !music.on; S.music = music.on; persist();
+    musicBtn.textContent = music.on ? '🎵 Musik an' : '🎵 Musik aus';
+    musicBtn.setAttribute('aria-pressed', String(music.on));
+    if (music.on) { unlockAudio(); musicStart(); } else musicStop();
+  });
+  const wrappedBtn = S.solved[24] && S.keys[24] ? h('button', { class: 'pill gold-pill', type: 'button', onclick: openWrapped }, '🎞️ Unser 2026') : null;
   const solvedCount = Object.keys(S.solved).filter((k) => +k >= 1).length;
   const probeBar = PROBE ? h('div', { class: 'probe-bar' }, h('span', {}, '🧪 Probemodus · alles offen · zählt nicht'),
     h('button', { class: 'pill', type: 'button', onclick: endProbe }, 'Beenden')) : null;
@@ -136,12 +145,13 @@ function renderHome() {
       h('div', { class: 'kicker' }, 'Advent 2026'),
       h('h1', {}, 'Dein Adventskalender'),
       h('p', { class: 'sub' }, '24 Tüten · 24 Rätsel · 1 Geheimnis'),
-      statusEl),
+      statusEl,
+      wrappedBtn ? h('div', { class: 'wrapped-row' }, wrappedBtn) : null),
     h('section', { class: 'rows' }, rows),
     h('footer', { class: 'foot' },
       h('div', { class: 'progress' }, h('div', { class: 'bar', style: { width: (solvedCount / 24) * 100 + '%' } })),
       h('p', { class: 'small' }, `${solvedCount} von 24 Türchen gelöst`),
-      soundBtn)));
+      h('div', { class: 'foot-btns' }, soundBtn, musicBtn))));
   paintStatus();
 }
 
@@ -275,6 +285,7 @@ function renderWin(d, p, box, live) {
   if (tile) setTimeout(() => { tile.classList.add('on'); if (live) sfx.flip(); }, live ? 1600 : 0);
   if (live) box.querySelectorAll('blockquote.write').forEach((bq) => typewriter(bq));
   box.querySelectorAll('[data-countdown]').forEach((el) => countdownWidget(el, +el.dataset.countdown));
+  box.querySelectorAll('[data-wrapped]').forEach((b) => b.addEventListener('click', () => showWrapped(p.wrapped || [])));
 }
 
 async function finale(d, p, box) {
@@ -328,6 +339,68 @@ async function fillNumbers(el) {
     h('div', { class: 'nums' }, days.map((d, i) => h('div', { class: 'num' + (vals[i] == null ? ' missing' : '') },
       h('span', {}, 'Tag ' + d), h('b', {}, vals[i] == null ? '?' : String(vals[i]))))));
   if (vals.some((v) => v == null)) el.append(h('p', { class: 'small' }, 'Bei ? fehlt dir noch ein Türchen. Scann die Tüte und lös das Rätsel, dann kommt die Zahl'));
+}
+
+// ---------- „Unser 2026“ (Story zum Durchtippen) ----------
+async function openWrapped() {
+  try {
+    await data();
+    payloads[24] ||= await openPayload(DATA.doors[24], b64uDec(S.keys[24]));
+    showWrapped(payloads[24].wrapped || []);
+  } catch { toast('Ups da hat was gehakt'); }
+}
+
+function showWrapped(slides) {
+  if (!slides.length) return;
+  let i = 0;
+  let timer = null;
+  const bars = h('div', { class: 'wr-bars' }, slides.map(() => h('div', { class: 'wr-bar' }, h('i', {}))));
+  const stage = h('div', { class: 'wr-stage' });
+  const close = h('button', { class: 'wr-close', type: 'button', 'aria-label': 'Schließen' }, '✕');
+  const el = h('div', { class: 'wrapped' }, bars, close, stage, h('div', { class: 'wr-hint' }, 'Tippen zum Weitermachen'));
+  document.body.append(el);
+  const end = () => { clearTimeout(timer); el.classList.add('out'); setTimeout(() => el.remove(), 500); };
+  const show = (k) => {
+    i = Math.max(0, Math.min(slides.length - 1, k));
+    const sl = slides[i];
+    el.style.setProperty('--hue', String((i * 37) % 360));
+    [...bars.children].forEach((b, j) => b.className = 'wr-bar' + (j < i ? ' done' : j === i ? ' now' : ''));
+    const num = h('div', { class: 'wr-big' }, sl.count != null ? '0' : sl.big || '');
+    stage.replaceChildren(h('div', { class: 'wr-slide' }, h('div', { class: 'wr-emoji' }, sl.emoji || ''), num, h('div', { class: 'wr-small', html: sl.small || '' })));
+    if (sl.count != null) {
+      const t0 = performance.now();
+      const tick = (t) => { const q = Math.min(1, (t - t0) / 1400); num.textContent = Math.round(sl.count * (1 - Math.pow(1 - q, 3))).toLocaleString('de-DE'); if (q < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }
+    sfx.pop();
+    if (i === slides.length - 1) { burst({ emoji: ['✨', '⭐', '🐹', '🦫'], count: 140 }); sfx.win(); }
+    clearTimeout(timer);
+    if (i < slides.length - 1) timer = setTimeout(() => show(i + 1), 4600);
+  };
+  el.addEventListener('click', (e) => {
+    if (e.target === close) return end();
+    if (e.clientX < innerWidth * 0.3) show(i - 1); else if (i < slides.length - 1) show(i + 1); else end();
+  });
+  show(0);
+}
+
+// ---------- Kino-Moment, wenn ein neues Türchen zum ersten Mal aufgeht ----------
+function unlockScene(d) {
+  if (reduced()) return;
+  const el = h('div', { class: 'unlock' }, h('div', { class: 'ul-rays' }), h('div', { class: 'ul-ring' }), h('div', { class: 'ul-num' }, String(d)), h('div', { class: 'ul-label' }, `Türchen ${d}`));
+  document.body.append(el);
+  sfx.magic();
+  setTimeout(() => burst({ emoji: ['✨', '⭐'], count: 90, y: innerHeight * 0.45, power: 1.1 }), 450);
+  const gone = () => { el.classList.add('out'); setTimeout(() => el.remove(), 600); };
+  el.addEventListener('click', gone);
+  setTimeout(gone, 1900);
+}
+
+// ---------- Mitternacht: neues Türchen geht auf, während die Seite offen ist ----------
+function midnight(d) {
+  sfx.unlock();
+  [0, 350, 700, 1100].forEach((ms, k) => setTimeout(() => burst({ x: innerWidth * (0.2 + 0.2 * k), y: innerHeight * 0.35, emoji: ['✨', '⭐', '🎄'], count: 80 }), ms));
+  toast(`🎉 Türchen ${d} ist offen`, 4000);
 }
 
 function renderDoor(d, p) {
@@ -429,7 +502,9 @@ async function showDoor(d, fromScan) {
   if (!raw) return showNeedScan(d);
   try { payloads[d] ||= await openPayload(entry, raw); }
   catch { delete S.keys[d]; persist(); return showNeedScan(d, 'Da ist was schiefgelaufen. Scann den Code nochmal'); }
-  if (fromScan && !S.solved[d]) sfx.unlock();
+  S.seen ||= {};
+  const first = d > 0 && !S.seen[d] && !S.solved[d];
+  if (first) { S.seen[d] = true; persist(); unlockScene(d); } else if (fromScan && !S.solved[d]) sfx.unlock();
   renderDoor(d, payloads[d]);
 }
 
@@ -484,7 +559,7 @@ function intro() {
       h('p', { class: 'small dim' }, 'Mach am besten Ton an :)'),
       go));
     go.addEventListener('click', () => {
-      unlockAudio(); sfx.unlock();
+      unlockAudio(); sfx.unlock(); musicStart();
       S.intro = true; persist();
       el.classList.add('out');
       setTimeout(() => { el.remove(); resolve(); }, 650);
@@ -495,14 +570,18 @@ function intro() {
 
 async function boot() {
   startSnow(document.getElementById('snow'));
-  addEventListener('pointerdown', () => unlockAudio(), { once: true });
+  addEventListener('pointerdown', () => { unlockAudio(); if (S.intro) musicStart(); }, { once: true });
   window.addEventListener('unhandledrejection', () => toast('Ups da hat was gehakt. Lad die Seite neu falls was fehlt'));
   if (!S.intro) { renderHome(); await intro(); }
   route();
   addEventListener('hashchange', route);
   addEventListener('pageshow', (e) => { if (e.persisted) route(); });
+  let lastDay = currentDay(now());
   setInterval(() => {
-    if (currentDay(now()) !== homeDay && !overlay) renderHome();
+    const today = currentDay(now());
+    if (today > lastDay && today > 0) midnight(today);
+    lastDay = today;
+    if (today !== homeDay && !overlay) renderHome();
     else paintStatus();
   }, 1000);
 }

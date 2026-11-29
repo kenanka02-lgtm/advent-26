@@ -1,5 +1,5 @@
 // Effekte: Schnee, Konfetti, Töne (alles selbst gezeichnet bzw. synthetisiert, keine Dateien).
-import { reduced } from './ui.js?v=mx2etibp';
+import { reduced } from './ui.js?v=mx2g739k';
 
 const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 
@@ -175,3 +175,66 @@ export const sfx = {
   stamp: () => { noise(0, 0.25, 0.9, 180); tone(70, 0, 0.25, { vol: 0.35, to: 45 }); },
   magic: () => { for (let i = 0; i < 14; i++) bell(700 + i * 120 + Math.random() * 60, i * 0.09, 1.4, 0.06); },
 };
+
+// ---------- Spieluhr: „Stille Nacht“ (1818, gemeinfrei), selbst synthetisiert ----------
+const N = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46 };
+const MELODY = [
+  ['G4', 3], ['A4', 1], ['G4', 2], ['E4', 6], ['G4', 3], ['A4', 1], ['G4', 2], ['E4', 6],
+  ['D5', 4], ['D5', 2], ['B4', 6], ['C5', 4], ['C5', 2], ['G4', 6],
+  ['A4', 4], ['A4', 2], ['C5', 3], ['B4', 1], ['A4', 2], ['G4', 3], ['A4', 1], ['G4', 2], ['E4', 6],
+  ['A4', 4], ['A4', 2], ['C5', 3], ['B4', 1], ['A4', 2], ['G4', 3], ['A4', 1], ['G4', 2], ['E4', 6],
+  ['D5', 4], ['D5', 2], ['F5', 3], ['D5', 1], ['B4', 2], ['C5', 6], ['E5', 6],
+  ['C5', 3], ['G4', 1], ['E4', 2], ['G4', 3], ['F4', 1], ['D4', 2], ['C4', 12],
+];
+const BASS = { C4: 130.81, G4: 98, F4: 87.31 };
+export const music = { on: true, playing: false };
+let mTimer = null;
+let mNext = 0;
+let mIdx = 0;
+const EIGHTH = 0.34;
+function box(freq, at, dur) {
+  const a = audio();
+  if (!a) return;
+  const o = a.createOscillator();
+  const o2 = a.createOscillator();
+  const g = a.createGain();
+  o.type = 'sine'; o2.type = 'triangle';
+  o.frequency.value = freq * 2; o2.frequency.value = freq * 4.01;
+  const g2 = a.createGain(); g2.gain.value = 0.18;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.05, at + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(1.2, dur));
+  o.connect(g); o2.connect(g2).connect(g); g.connect(a.destination);
+  o.start(at); o2.start(at); o.stop(at + Math.max(1.3, dur + 0.1)); o2.stop(at + Math.max(1.3, dur + 0.1));
+}
+function schedule() {
+  const a = audio();
+  if (!a || !music.playing) return;
+  while (mNext < a.currentTime + 1.2) {
+    if (mIdx >= MELODY.length) { mIdx = 0; mNext += EIGHTH * 10; continue; }
+    const [n, len] = MELODY[mIdx];
+    box(N[n], mNext, len * EIGHTH);
+    if (mIdx % 4 === 0) box((BASS[n] || N[n] / 2) / 2, mNext, len * EIGHTH * 1.5);
+    mNext += len * EIGHTH;
+    mIdx++;
+  }
+}
+export function musicStart() {
+  if (!music.on || music.playing || !sound.on) return;
+  const a = audio();
+  if (!a) return;
+  music.playing = true;
+  mNext = a.currentTime + 0.3;
+  mIdx = 0;
+  mTimer = setInterval(schedule, 250);
+  schedule();
+}
+export function musicStop() {
+  music.playing = false;
+  clearInterval(mTimer);
+  mTimer = null;
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (music.playing) { musicStop(); music.resume = true; } }
+  else if (music.resume) { music.resume = false; musicStart(); }
+});
