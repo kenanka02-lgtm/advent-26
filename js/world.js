@@ -1,8 +1,8 @@
 // Winterwelt unten auf der Startseite: Berge, Wald, Dorf, Vordergrund.
 // Die Ebenen verschieben sich mit der Neigung vom Handy (Parallax), Schütteln macht einen Schneesturm,
 // dreimal auf den Mond tippen gibt Sternschnuppen.
-import { reduced, toast, h } from './ui.js?v=mx2gtyvp';
-import { burst, sfx, snowWind, snowStorm } from './fx.js?v=mx2gtyvp';
+import { reduced, toast, h } from './ui.js?v=mx2hg0u5';
+import { burst, sfx, snowWind, snowStorm } from './fx.js?v=mx2hg0u5';
 
 const W = 1000;
 const TAU = Math.PI * 2;
@@ -164,6 +164,7 @@ export function askMotion(cb) {
       .catch(() => cb?.('denied'));
   } else { listen(); cb?.('granted'); }
 }
+export const hasGyro = () => lastGyro > 0;
 export const needsMotionPermission = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function';
 
 function frame(t) {

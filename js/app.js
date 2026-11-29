@@ -1,10 +1,10 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2gtyvp';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2gtyvp';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio, music, musicStart, musicStop } from './fx.js?v=mx2gtyvp';
-import { STEPS } from './steps/index.js?v=mx2gtyvp';
-import { startWorld, askMotion, needsMotionPermission, tilt } from './world.js?v=mx2gtyvp';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2gtyvp';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec, openProbe } from './crypto.js?v=mx2hg0u5';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2hg0u5';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio, music, musicStart, musicStop } from './fx.js?v=mx2hg0u5';
+import { STEPS } from './steps/index.js?v=mx2hg0u5';
+import { startWorld, askMotion, needsMotionPermission, hasGyro, tilt } from './world.js?v=mx2hg0u5';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2hg0u5';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -45,7 +45,7 @@ const cd = (p) => (p.d ? `${p.d} ${p.d === 1 ? 'Tag' : 'Tage'} ${pad(p.h)}:${pad
 // ---------- Spiel-Ebene: Level, Titel, Serie ----------
 const TITLES = [[0, 'Neuling'], [1, 'Anfängerin'], [4, 'Spürnase'], [8, 'Detektivin'], [12, 'Rätselprofi'], [16, 'Meisterin'], [20, 'Legende'], [24, 'Rätselkönigin 👑']];
 const solvedN = () => Object.keys(S.solved).filter((k) => +k >= 1).length;
-const rank = (n) => TITLES.filter(([m]) => n >= m).at(-1);
+const rank = (n) => TITLES.filter(([m]) => n >= m).pop();
 const nextRank = (n) => TITLES.find(([m]) => m > n);
 function streak() {
   const today = currentDay(now());
@@ -308,10 +308,8 @@ function renderWin(d, p, box, live) {
   const seenAt = S.seen?.[d];
   if (d > 0 && st) {
     const bits = [];
-    if (typeof seenAt === 'number' && st.at > seenAt) {
-      const sec = Math.round((st.at - seenAt) / 1000);
-      bits.push(sec < 3600 ? `⏱️ ${Math.floor(sec / 60)}:${pad(sec % 60)} min` : `⏱️ ${Math.floor(sec / 3600)} Std ${Math.floor(sec / 60) % 60} min`);
-    }
+    const sec = typeof seenAt === 'number' ? Math.round((st.at - seenAt) / 1000) : -1;
+    if (sec >= 0 && sec < 3600) bits.push(`⏱️ ${Math.floor(sec / 60)}:${pad(sec % 60)} min`);
     const hints = S.prog[d]?.hints || 0;
     bits.push(hints ? `💡 ${hints} ${hints === 1 ? 'Tipp' : 'Tipps'}` : '💡 ohne Tipps');
     if (S.stick?.[d]) bits.push(`+1 Sticker ${S.stick[d].e}`);
@@ -718,7 +716,7 @@ async function boot() {
   startSnow(document.getElementById('snow'));
   try { startWorld({ motion: S.motion }); } catch { /* Deko, darf nie stören */ }
   addEventListener('pointerdown', () => { unlockAudio(); if (S.cine) musicStart(); }, { once: true });
-  addEventListener('click', () => { if (S.cine && S.motion === 'granted' && needsMotionPermission()) askMotion(); }, { once: true });
+  addEventListener('click', () => { if (S.cine && S.motion === 'granted' && needsMotionPermission() && !hasGyro()) askMotion(); }, { once: true });
   window.addEventListener('unhandledrejection', () => toast('Ups da hat was gehakt. Lad die Seite neu falls was fehlt'));
   if (!S.cine) { renderHome(); await opening(); }
   route();
