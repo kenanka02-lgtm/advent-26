@@ -1,6 +1,6 @@
 // Einfache Rätsel-Bausteine: Antwortfelder, Auswahl, Schätz-Regler, Aufdeck-Karten, Knopf, Finale.
-import { h, shake, tiles, fmt, countUp, splitEmoji, toast, sleep } from '../ui.js?v=mx1sbwek';
-import { matches, isFreeAnswer } from '../match.js?v=mx1sbwek';
+import { h, shake, tiles, fmt, countUp, splitEmoji, toast, sleep } from '../ui.js?v=mx1tvo0i';
+import { matches, isFreeAnswer } from '../match.js?v=mx1tvo0i';
 
 const intro = (step) => (step.intro ? h('div', { class: 'step-intro', html: step.intro }) : null);
 
@@ -14,11 +14,11 @@ export function fields(step, ctx) {
   const persist = () => ctx.save({ ok: [...okSet], v: values });
 
   const rows = step.fields.map((f, i) => {
-    const attrs = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': f.label };
+    const attrs = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': f.label.replace(/<[^>]+>/g, ' ') };
     const input = f.multiline ? h('textarea', { rows: 3, ...attrs }) : h('input', { type: 'text', ...attrs });
     input.value = values[i] || '';
     const row = h('label', { class: 'field' },
-      h('span', { class: 'flabel' }, f.label),
+      h('span', { class: 'flabel', html: f.label }),
       f.sub ? h('span', { class: 'fsub' }, f.sub) : null,
       h('span', { class: 'fwrap' }, input, h('span', { class: 'fmark' })));
     input.addEventListener('input', () => { values[i] = input.value; row.classList.remove('bad'); persist(); });
@@ -62,7 +62,7 @@ export function fields(step, ctx) {
     if (okSet.size === rows.length) { finish(); ctx.solve(); return; }
     if (bad) ctx.fail();
     else if (newOk) ctx.good();
-    else if (empty) toast('Tipp erst eine Antwort ein 🙂');
+    else if (empty) toast('Erst was eintippen :)');
   }
   return wrap;
 }
@@ -112,7 +112,7 @@ export function choice(step, ctx) {
         ctx.fail(b);
       }
     }
-    wrap.append(h('div', { class: 'q' }, q.q), box);
+    wrap.append(h('div', { class: 'q', html: q.q }), box);
   });
   return wrap;
 }
@@ -163,7 +163,7 @@ export function slider(step, ctx) {
       items.forEach(({ it, res }, i) => {
         const ok = hit(it, vals[i]);
         res.className = 'sl-res ' + (ok ? 'hit' : 'miss');
-        res.textContent = ok ? '✓ Nah dran!' : vals[i] > it.answer ? '📉 Zu hoch' : '📈 Zu niedrig';
+        res.textContent = ok ? '✓ Nah dran' : vals[i] > it.answer ? '📉 Zu hoch' : '📈 Zu niedrig';
       });
       ctx.fail(btn);
     }

@@ -1,9 +1,9 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx1sbwek';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx1sbwek';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx1sbwek';
-import { STEPS } from './steps/index.js?v=mx1sbwek';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx1sbwek';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx1tvo0i';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx1tvo0i';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx1tvo0i';
+import { STEPS } from './steps/index.js?v=mx1tvo0i';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx1tvo0i';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -186,10 +186,10 @@ function countdownWidget(el, door) {
 function showCaught(d, fromScan) {
   const paper = h('article', { class: 'paper center' },
     h('div', { class: 'big-emoji' }, fromScan ? '🚨' : '🔒'),
-    h('h1', { class: 'title' }, fromScan ? 'Na? Erwischt!' : `Türchen ${d}`),
-    h('p', {}, `Türchen ${d} geht erst am ${dayLabel(d)} auf. Noch ein bisschen Geduld 🐹`),
+    h('h1', { class: 'title' }, fromScan ? 'Ey erwischt hahahaha' : `Türchen ${d}`),
+    h('p', {}, `Türchen ${d} geht erst am ${dayLabel(d)} auf`), h('p', {}, 'Bisschen Geduld 🐹'),
     h('div', { 'data-count': '' }),
-    h('p', { class: 'small' }, fromScan ? 'Den Code hab ich mir gemerkt. Ab dann kannst du das Türchen auch direkt im Kalender öffnen.' : 'Bis dahin bleibt es zu.'));
+    h('p', { class: 'small' }, fromScan ? 'Den Code hab ich mir gemerkt. Ab dann kannst du das Türchen auch direkt hier öffnen' : 'Bis dahin bleibt es zu'));
   openOverlay(paper, `Türchen ${d}`);
   countdownWidget(paper.querySelector('[data-count]'), d);
   if (fromScan) { sfx.bad(); shake(paper.querySelector('.big-emoji')); }
@@ -210,7 +210,7 @@ function showNeedScan(d, err) {
       showDoor(d, true);
     } catch {
       btn.disabled = false; btn.textContent = 'Türchen öffnen';
-      msg.textContent = `Dieser Code passt nicht zu Türchen ${d}.`;
+      msg.textContent = `Der Code passt nicht zu Türchen ${d}`;
       sfx.bad(); shake(form);
     }
   });
@@ -218,15 +218,15 @@ function showNeedScan(d, err) {
   const paper = h('article', { class: 'paper center' },
     h('div', { class: 'big-emoji' }, '📷'),
     h('h1', { class: 'title' }, `Türchen ${d} ist offen ✨`),
-    h('p', {}, `Scann den Code an Tüte ${d} mit der Kamera deines iPhones.`),
+    h('p', {}, `Scann den Code an Tüte ${d} mit deiner Kamera`),
     msg,
-    h('details', { class: 'backup' }, h('summary', {}, 'Code verloren? Notfall-Code von Kenan eingeben'), form));
+    h('details', { class: 'backup' }, h('summary', {}, 'Code verloren? Dann gib den Notfall Code von mir ein'), form));
   openOverlay(paper, `Türchen ${d}`);
 }
 
 function showError(text) {
   openOverlay(h('article', { class: 'paper center' }, h('div', { class: 'big-emoji' }, '🙈'), h('h1', { class: 'title' }, 'Ups'),
-    h('p', {}, text || 'Da hakt gerade etwas. Lad die Seite bitte neu. Wenn es dann immer noch nicht geht, schreib Kenan.')));
+    h('p', {}, text || 'Da hakt grad was. Lad die Seite nochmal neu und wenn es dann immer noch nicht geht schreib mir')));
 }
 
 async function typewriter(el) {
@@ -242,11 +242,21 @@ async function typewriter(el) {
   el.classList.remove('typing');
 }
 
+function bubbles(root, start = 200, step = 330, sound = false) {
+  root.querySelectorAll('.chat p').forEach((p, i) => {
+    const d = start + i * step;
+    p.style.setProperty('--d', d + 'ms');
+    p.classList.add('pop-in');
+    if (sound) setTimeout(() => sfx.tap(), d);
+  });
+}
+
 function renderWin(d, p, box, live) {
-  const parts = [h('h2', {}, live ? 'Geschafft! 🎉' : 'Gelöst ✓'), h('div', { class: 'win-body', html: p.win.html })];
+  const parts = [h('h2', {}, live ? 'Jaaa geschafft 🥳' : 'Gelöst ✓'), h('div', { class: 'win-body', html: p.win.html })];
   if (p.gift) parts.push(h('div', { class: 'gift' }, p.gift));
-  if (p.number) parts.push(h('div', { class: 'numrem' }, '🔢 Dreh das Foto um und trag die Zahl in deine Sammelkarte ein.'));
+  if (p.number) parts.push(h('div', { class: 'numrem' }, '🔢 Dreh das Foto um und trag die Zahl in deine Sammelkarte ein'));
   box.replaceChildren(h('section', { class: 'win' + (live ? ' live' : '') }, parts));
+  if (live) bubbles(box, 500, 300);
   if (live) box.querySelectorAll('blockquote.write').forEach((bq) => typewriter(bq));
   box.querySelectorAll('[data-countdown]').forEach((el) => countdownWidget(el, +el.dataset.countdown));
 }
@@ -257,7 +267,7 @@ async function finale(d, p, box) {
   document.body.append(el);
   snowColor('255,214,140');
   sfx.magic();
-  for (const text of ['Zwölf Zahlen.', 'Zwölf Buchstaben.', 'Ein Satz.', 'Den schreib ich dir nicht.', 'Den sag ich dir.']) {
+  for (const text of ['12 Zahlen', '12 Buchstaben', 'Ein Satz', 'Den schreib ich dir nicht', 'Den sag ich dir']) {
     const ln = h('div', { class: 'f-line' }, text);
     stage.replaceChildren(ln);
     await sleep(80);
@@ -267,7 +277,7 @@ async function finale(d, p, box) {
     await sleep(800);
   }
   const meet = h('div', { class: 'f-meet' }, h('span', { class: 'f-b' }, '🦫'), h('span', { class: 'f-spark' }, '✨'), h('span', { class: 'f-h' }, '🐹'));
-  const last = h('div', { class: 'f-line big' }, 'Schau jetzt zu mir.');
+  const last = h('div', { class: 'f-line big' }, 'Schau jetzt zu mir');
   stage.replaceChildren(meet, last);
   await sleep(60);
   meet.classList.add('go');
@@ -296,11 +306,12 @@ function renderDoor(d, p) {
   const winBox = h('div', { class: 'win-slot' });
   const paper = h('article', { class: 'paper' }, head(d, p.title, p.emoji), h('div', { class: 'story', html: p.story }), stepsBox, hintBox, winBox);
   openOverlay(paper, d ? `Türchen ${d}` : 'Test');
+  bubbles(paper.querySelector('.story'), 250, 330, !S.solved[d]);
 
   function updateHints() {
     const total = p.hints?.length || 0;
     const avail = Math.min(total, p.hintsFree ? total : prog.tries >= 4 ? 2 : prog.tries >= 2 ? 1 : 0);
-    hintBox.replaceChildren(...(p.hints || []).slice(0, prog.hints).map((t, i) => h('div', { class: 'hint' }, h('b', {}, `💡 Tipp ${i + 1}: `), t)));
+    hintBox.replaceChildren(...(p.hints || []).slice(0, prog.hints).map((t, i) => h('div', { class: 'hint', html: `<b>💡 Tipp ${i + 1}</b><br>${t}` })));
     if (!solved() && prog.hints < avail) {
       const b = h('button', { class: 'btn ghost hint-btn', type: 'button' }, `💡 Tipp anzeigen (${prog.hints + 1}/${total})`);
       b.addEventListener('click', () => { prog.hints++; persist(); sfx.pop(); updateHints(); });
@@ -324,7 +335,7 @@ function renderDoor(d, p) {
       solve: () => { if (!fired) { fired = true; stepSolved(i); } },
     };
     const el = fn(step, ctx);
-    if (animate) el.classList.add('enter');
+    if (animate) { el.classList.add('enter'); bubbles(el, 350, 300); }
     stepsBox.append(el);
     return el;
   }
@@ -373,17 +384,17 @@ function renderDoor(d, p) {
 async function showDoor(d, fromScan) {
   if (!(d >= 0 && d <= DOORS)) { location.hash = '#/'; return; }
   if (!isOpen(d, now())) return showCaught(d, fromScan);
-  try { await data(); } catch { return showError('Ich komme gerade nicht an die Rätsel. Hast du Internet?'); }
+  try { await data(); } catch { return showError('Ich komm grad nicht an die Rätsel. Hast du Internet'); }
   const entry = DATA.doors[d];
   if (!entry) return showError();
   let raw = S.keys[d] ? b64uDec(S.keys[d]) : null;
   if (!raw && S.tokens[d]) {
     try { raw = await keyFromToken(String(d), S.tokens[d], entry); S.keys[d] = b64uEnc(raw); persist(); }
-    catch { delete S.tokens[d]; persist(); return showNeedScan(d, 'Dieser Code gehört nicht zu diesem Türchen.'); }
+    catch { delete S.tokens[d]; persist(); return showNeedScan(d, 'Der Code gehört nicht zu diesem Türchen'); }
   }
   if (!raw) return showNeedScan(d);
   try { payloads[d] ||= await openPayload(entry, raw); }
-  catch { delete S.keys[d]; persist(); return showNeedScan(d, 'Da ist etwas schiefgelaufen. Scann den Code bitte nochmal.'); }
+  catch { delete S.keys[d]; persist(); return showNeedScan(d, 'Da ist was schiefgelaufen. Scann den Code nochmal'); }
   if (fromScan && !S.solved[d]) sfx.unlock();
   renderDoor(d, payloads[d]);
 }
@@ -409,12 +420,12 @@ function route() {
 
 function intro() {
   return new Promise((resolve) => {
-    const go = h('button', { class: 'btn primary gold', type: 'button' }, 'Los geht\'s ✨');
+    const go = h('button', { class: 'btn primary gold', type: 'button' }, 'Los gehts ✨');
     const el = h('div', { class: 'intro' }, h('div', { class: 'intro-in' },
       h('div', { class: 'intro-ham' }, '🐹'),
-      h('h1', {}, 'Psst …'),
-      h('p', {}, currentDay(now()) ? 'Hier wartet jeden Tag ein neues Rätsel auf dich.' : 'Ab dem 1. Dezember wartet hier jeden Tag ein Rätsel auf dich.'),
-      h('p', { class: 'small dim' }, 'Am schönsten mit Ton 🔊'),
+      h('h1', {}, 'Psst'),
+      h('p', {}, currentDay(now()) ? 'Hier wartet jeden Tag ein neues Rätsel auf dich' : 'Ab 1. Dezember wartet hier jeden Tag ein Rätsel auf dich'),
+      h('p', { class: 'small dim' }, 'Mach am besten Ton an :)'),
       go));
     go.addEventListener('click', () => {
       unlockAudio(); sfx.unlock();
@@ -429,7 +440,7 @@ function intro() {
 async function boot() {
   startSnow(document.getElementById('snow'));
   addEventListener('pointerdown', () => unlockAudio(), { once: true });
-  window.addEventListener('unhandledrejection', () => toast('Ups, da hat etwas gehakt. Lad die Seite neu, falls etwas fehlt.'));
+  window.addEventListener('unhandledrejection', () => toast('Ups da hat was gehakt. Lad die Seite neu falls was fehlt'));
   if (!S.intro) { renderHome(); await intro(); }
   route();
   addEventListener('hashchange', route);

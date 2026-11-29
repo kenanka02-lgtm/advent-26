@@ -379,6 +379,17 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 
 .boot { display: grid; place-items: center; min-height: 100dvh; font-size: 40px; animation: hop 1.4s infinite; }
 
+/* ===== Nachrichtenblasen (Kenans Texte wie im Chat) ===== */
+.chat { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin: 0 0 14px; }
+.chat p { margin: 0; max-width: 90%; padding: 8px 13px 9px; border-radius: 18px; background: #fff; color: var(--ink);
+  font-size: 16.5px; line-height: 1.38; box-shadow: 0 1px 1.5px rgba(60,40,20,.14); }
+.chat p:first-child { border-top-left-radius: 5px; }
+.chat p.pop-in { animation: bubble .42s cubic-bezier(.2,1.4,.4,1) both; animation-delay: var(--d, 0ms); }
+@keyframes bubble { from { opacity: 0; transform: translateY(10px) scale(.9); transform-origin: 0 100%; } to { opacity: 1; transform: none; } }
+.win .chat p { background: #fffdf6; }
+.step-intro .chat { margin-bottom: 10px; }
+.hint br + * { margin-top: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

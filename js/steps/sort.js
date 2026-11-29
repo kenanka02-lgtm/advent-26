@@ -1,5 +1,5 @@
 // Zeitreise: Karten per Ziehen in die richtige Reihenfolge bringen.
-import { h, tiles, sleep } from '../ui.js?v=mx1sbwek';
+import { h, tiles, sleep } from '../ui.js?v=mx1tvo0i';
 
 export function sort(step, ctx) {
   const wrap = h('div', { class: 'step step-sort' }, step.intro ? h('div', { class: 'step-intro', html: step.intro }) : null);
@@ -10,7 +10,7 @@ export function sort(step, ctx) {
   const list = h('ol', { class: 'sort' });
   const status = h('div', { class: 'small center sort-status', 'aria-live': 'polite' });
   const btn = h('button', { class: 'btn primary', type: 'button' }, 'Reihenfolge prüfen');
-  wrap.append(t.el, h('div', { class: 'sort-axis' }, h('span', {}, '⬆︎ ältester Moment'), h('span', {}, 'neuester ⬇︎')), list, status, btn);
+  wrap.append(t.el, h('div', { class: 'sort-axis' }, h('span', {}, '⬆︎ ältester'), h('span', {}, 'neuester ⬇︎')), list, status, btn);
   let locked = false;
 
   function render() {
@@ -80,7 +80,7 @@ export function sort(step, ctx) {
       btn.textContent = 'Richtig sortiert ✓';
       ctx.solve();
     } else {
-      status.textContent = right ? `${right} von ${order.length} stehen schon richtig.` : 'Noch keiner an der richtigen Stelle.';
+      status.textContent = right ? `${right} von ${order.length} stehen schon richtig` : 'Noch keiner an der richtigen Stelle';
       ctx.fail(list);
     }
   });

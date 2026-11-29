@@ -1,5 +1,5 @@
 // Labyrinth: mit dem Finger vom Start zum Ziel ziehen; Buchstaben auf dem Weg werden eingesammelt.
-import { h, svg } from '../ui.js?v=mx1sbwek';
+import { h, svg } from '../ui.js?v=mx1tvo0i';
 
 const S = 10;
 const STEP = { E: [0, 1], S: [1, 0], W: [0, -1], N: [-1, 0] };
@@ -35,7 +35,7 @@ export function maze(step, ctx) {
   root.append(svg('text', { x: goal[1] * S + S / 2, y: goal[0] * S + S / 2 + 2.8, class: 'm-emoji m-goalemoji' }, step.goalEmoji || '🐹'));
   const head = svg('text', { class: 'm-emoji m-head', x: S / 2, y: S / 2 + 2.8 }, step.startEmoji || '🦫');
   root.append(head);
-  wrap.append(bar, root, h('p', { class: 'small center' }, 'Zieh mit dem Finger. In Sackgassen einfach zurückfahren.'));
+  wrap.append(bar, root, h('p', { class: 'small center' }, 'Zieh mit dem Finger und in Sackgassen einfach zurück'));
 
   let stack = [[0, 0]];
   let finished = false;
