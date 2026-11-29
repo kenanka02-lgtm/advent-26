@@ -379,6 +379,17 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 
 .boot { display: grid; place-items: center; min-height: 100dvh; font-size: 40px; animation: hop 1.4s infinite; }
 
+/* ===== Tausch-Puzzle ===== */
+.pz { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 4px; width: 100%; aspect-ratio: 1; padding: 4px; border-radius: 16px; background: #e6d6c0;
+  transition: gap .5s ease, padding .5s ease, box-shadow .5s ease; }
+.pz-t { border: 0; padding: 0; border-radius: 8px; background-repeat: no-repeat; background-size: calc(var(--n) * 100%) calc(var(--n) * 100%);
+  box-shadow: 0 2px 5px rgba(60,30,10,.22); transition: transform .18s ease, box-shadow .18s ease, border-radius .5s; cursor: pointer; touch-action: manipulation; }
+.pz-t:active { transform: scale(.95); }
+.pz-t.sel { transform: scale(.9); box-shadow: 0 0 0 3px var(--gold), 0 8px 16px rgba(0,0,0,.25); }
+.pz.done { gap: 0; padding: 0; overflow: hidden; box-shadow: 0 0 0 3px var(--ok), 0 12px 26px rgba(47,143,91,.3); }
+.pz.done .pz-t { border-radius: 0; box-shadow: none; cursor: default; }
+.pz-count { margin-top: 8px; font-weight: 700; }
+
 /* ===== Zahl des Tages ===== */
 .numrem { margin-top: 12px; padding: 14px 12px 12px; border-radius: 16px; background: #fff; border: 2px dashed var(--gold); text-align: center; }
 .nr-label { font: 800 15px var(--sans); color: var(--red2); }

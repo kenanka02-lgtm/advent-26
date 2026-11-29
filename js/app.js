@@ -1,9 +1,9 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx21varr';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx21varr';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx21varr';
-import { STEPS } from './steps/index.js?v=mx21varr';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx21varr';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx2epq62';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx2epq62';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx2epq62';
+import { STEPS } from './steps/index.js?v=mx2epq62';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx2epq62';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
