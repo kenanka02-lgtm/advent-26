@@ -1,5 +1,5 @@
 // „Wer hat's gesagt?“ – Karten nach links oder rechts wischen.
-import { h } from '../ui.js?v=mx1x0eyr';
+import { h } from '../ui.js?v=mx21varr';
 
 export function swipe(step, ctx) {
   const wrap = h('div', { class: 'step step-swipe' }, step.intro ? h('div', { class: 'step-intro', html: step.intro }) : null);

@@ -1,9 +1,9 @@
 // Adventskalender – Hauptprogramm: Startseite, Scan-Verarbeitung, Datumssperre, Türchen, Finale.
-import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx1x0eyr';
-import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx1x0eyr';
-import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx1x0eyr';
-import { STEPS } from './steps/index.js?v=mx1x0eyr';
-import { h, shake, toast, sleep, reduced } from './ui.js?v=mx1x0eyr';
+import { keyFromToken, keyFromBackup, openPayload, b64uEnc, b64uDec } from './crypto.js?v=mx21varr';
+import { isOpen, unlockAt, currentDay, nextUnlock, split, dayLabel, DOORS } from './time.js?v=mx21varr';
+import { startSnow, snowColor, burst, sfx, sound, unlockAudio } from './fx.js?v=mx21varr';
+import { STEPS } from './steps/index.js?v=mx21varr';
+import { h, shake, toast, sleep, reduced } from './ui.js?v=mx21varr';
 
 // ---------- Zeit (nur lokal per ?now=… verstellbar, online nie) ----------
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -254,9 +254,16 @@ function bubbles(root, start = 200, step = 330, sound = false) {
 function renderWin(d, p, box, live) {
   const parts = [h('h2', {}, live ? 'Jaaa geschafft 🥳' : 'Gelöst ✓'), h('div', { class: 'win-body', html: p.win.html })];
   if (p.gift) parts.push(h('div', { class: 'gift', html: p.gift }));
-  if (p.number) parts.push(h('div', { class: 'numrem' }, '🔢 Dreh das Foto um und trag die Zahl in deine Sammelkarte ein'));
+  if (p.code) {
+    parts.push(h('div', { class: 'numrem' + (live ? ' live' : '') },
+      h('div', { class: 'nr-label' }, '🔢 Deine Zahl für heute'),
+      h('div', { class: 'nr-tile' }, h('div', { class: 'nr-in' }, h('span', { class: 'nr-front' }, '?'), h('span', { class: 'nr-back' }, String(p.code)))),
+      h('div', { class: 'nr-sub' }, 'Trag sie in deine Sammelkarte ein')));
+  }
   box.replaceChildren(h('section', { class: 'win' + (live ? ' live' : '') }, parts));
   if (live) bubbles(box, 500, 300);
+  const tile = box.querySelector('.nr-tile');
+  if (tile) setTimeout(() => { tile.classList.add('on'); if (live) sfx.flip(); }, live ? 1600 : 0);
   if (live) box.querySelectorAll('blockquote.write').forEach((bq) => typewriter(bq));
   box.querySelectorAll('[data-countdown]').forEach((el) => countdownWidget(el, +el.dataset.countdown));
 }
@@ -298,6 +305,22 @@ function stampDoc() {
   shake(doc);
 }
 
+async function fillNumbers(el) {
+  const days = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23];
+  const vals = await Promise.all(days.map(async (d) => {
+    try {
+      if (!S.keys[d] || !S.solved[d]) return null;
+      payloads[d] ||= await openPayload(DATA.doors[d], b64uDec(S.keys[d]));
+      return payloads[d].code ?? null;
+    } catch { return null; }
+  }));
+  el.className = 'numbers';
+  el.replaceChildren(h('div', { class: 'nums-title' }, 'Falls dir auf der Karte was fehlt, hier sind alle deine Zahlen'),
+    h('div', { class: 'nums' }, days.map((d, i) => h('div', { class: 'num' + (vals[i] == null ? ' missing' : '') },
+      h('span', {}, 'Tag ' + d), h('b', {}, vals[i] == null ? '?' : String(vals[i]))))));
+  if (vals.some((v) => v == null)) el.append(h('p', { class: 'small' }, 'Bei ? fehlt dir noch ein Türchen. Scann die Tüte und lös das Rätsel, dann kommt die Zahl'));
+}
+
 function renderDoor(d, p) {
   const prog = (S.prog[d] ||= { step: 0, data: {}, tries: 0, hints: 0 });
   const solved = () => !!S.solved[d];
@@ -307,6 +330,8 @@ function renderDoor(d, p) {
   const paper = h('article', { class: 'paper' }, head(d, p.title, p.emoji), h('div', { class: 'story', html: p.story }), stepsBox, hintBox, winBox);
   openOverlay(paper, d ? `Türchen ${d}` : 'Test');
   bubbles(paper.querySelector('.story'), 250, 330, !S.solved[d]);
+  const numEl = paper.querySelector('[data-numbers]');
+  if (numEl) fillNumbers(numEl);
 
   function updateHints() {
     const total = p.hints?.length || 0;

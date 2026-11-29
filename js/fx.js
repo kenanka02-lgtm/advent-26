@@ -1,5 +1,5 @@
 // Effekte: Schnee, Konfetti, Töne (alles selbst gezeichnet bzw. synthetisiert, keine Dateien).
-import { reduced } from './ui.js?v=mx1x0eyr';
+import { reduced } from './ui.js?v=mx21varr';
 
 const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 

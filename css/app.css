@@ -379,6 +379,25 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 
 .boot { display: grid; place-items: center; min-height: 100dvh; font-size: 40px; animation: hop 1.4s infinite; }
 
+/* ===== Zahl des Tages ===== */
+.numrem { margin-top: 12px; padding: 14px 12px 12px; border-radius: 16px; background: #fff; border: 2px dashed var(--gold); text-align: center; }
+.nr-label { font: 800 15px var(--sans); color: var(--red2); }
+.nr-tile { width: 86px; height: 98px; margin: 10px auto 8px; perspective: 700px; }
+.nr-in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.3,1.5,.5,1); }
+.nr-tile.on .nr-in { transform: rotateY(180deg); }
+.nr-front, .nr-back { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 16px; backface-visibility: hidden; -webkit-backface-visibility: hidden; font: 900 44px var(--round); }
+.nr-front { background: #efe2cf; color: #c0ab90; }
+.nr-back { transform: rotateY(180deg); color: #4e3200; background: linear-gradient(160deg, #ffe08a, #e7a92c); box-shadow: 0 10px 22px rgba(231,169,44,.45), inset 0 1px 0 rgba(255,255,255,.6); }
+.nr-sub { font-size: 14px; color: var(--muted); font-weight: 600; }
+.numbers { margin: 6px 0 14px; padding: 12px; border-radius: 16px; background: var(--paper2); }
+.nums-title { font: 700 14px var(--sans); color: var(--red2); margin-bottom: 8px; }
+.nums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.num { background: #fff; border-radius: 10px; padding: 5px 0 4px; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.num span { display: block; font: 600 9.5px var(--sans); color: var(--muted); }
+.num b { font: 800 18px var(--round); color: var(--red2); }
+.num.missing b { color: #c9b8a4; }
+.numbers .small { margin: 8px 0 0; }
+
 /* ===== Nachrichtenblasen (Kenans Texte wie im Chat) ===== */
 .chat { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin: 0 0 14px; }
 .chat p { margin: 0; max-width: 90%; padding: 8px 13px 9px; border-radius: 18px; background: #fff; color: var(--ink);
